@@ -1,0 +1,60 @@
+name: Tutorial and Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Render the executed notebook and interactive figures
+        run: python render_tutorial.py --output site
+      - name: Check notebook and downloadable archive
+        run: |
+          python - <<'PYCODE'
+          from pathlib import Path
+          import nbformat, zipfile
+          n = nbformat.read('EDS_and_SAPT_distance_scans.ipynb', as_version=4)
+          assert all(c.execution_count is not None for c in n.cells if c.cell_type == 'code')
+          assert not any(o.output_type == 'error' for c in n.cells if c.cell_type == 'code' for o in c.outputs)
+          figures = [o.data['text/html'] for c in n.cells if c.cell_type == 'code' for o in c.outputs if 'text/html' in o.get('data', {}) and 'class="eds-zoom-plot"' in o.data['text/html']]
+          assert len(figures) == 7
+          assert all("row('Y range')" in figure for figure in figures)
+          with zipfile.ZipFile('site/eds-sapt-tutorial.zip') as archive:
+              assert archive.read('EDS_and_SAPT_distance_scans.ipynb') == Path('EDS_and_SAPT_distance_scans.ipynb').read_bytes()
+          PYCODE
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
