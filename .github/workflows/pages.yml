@@ -23,7 +23,9 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - name: Render the executed notebook and interactive figures
-        run: python render_tutorial.py --output site
+        run: |
+          python render_tutorial.py --output site
+          cp redirect.html site/index.html
       - name: Check notebook and downloadable archive
         run: |
           python - <<'PYCODE'
